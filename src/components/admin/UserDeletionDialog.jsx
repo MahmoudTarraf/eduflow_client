@@ -10,6 +10,7 @@ const UserDeletionDialog = ({ user, isOpen, onClose, onDeleted }) => {
   const [studentDeleteEverything, setStudentDeleteEverything] = useState(false); // For student: anonymize vs delete everything
   const [confirmText, setConfirmText] = useState('');
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (isOpen && user) {
       fetchDeletionPreview();
@@ -39,7 +40,7 @@ const UserDeletionDialog = ({ user, isOpen, onClose, onDeleted }) => {
     try {
       setLoading(true);
       const token = localStorage.getItem('token');
-      
+
       const endpoint = user.role === 'student'
         ? `/api/user-deletion/student/${user._id}`
         : `/api/user-deletion/instructor/${user._id}`;
@@ -240,7 +241,7 @@ const UserDeletionDialog = ({ user, isOpen, onClose, onDeleted }) => {
               {/* Deletion Mode Choice */}
               <div className="space-y-3">
                 <h4 className="font-semibold text-gray-900 dark:text-white">Deletion Mode</h4>
-                
+
                 <label className="flex items-start space-x-3 p-4 border-2 rounded-lg cursor-pointer transition hover:bg-gray-50 dark:hover:bg-gray-700/50"
                   style={{ borderColor: !deleteCourses ? '#4F46E5' : '#E5E7EB' }}>
                   <input

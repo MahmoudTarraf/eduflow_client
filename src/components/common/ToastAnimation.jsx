@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import StreakFlameIcon from '../icons/StreakFlameIcon';
 
-const ToastAnimation = ({ 
+const ToastAnimation = ({
   type = 'welcome',           // 'welcome' | 'streak' | 'gamification'
   subtype = '',               // 'pointsAwarded' | 'badgeUnlocked' | 'titleUp'
   message = '',
@@ -12,25 +12,26 @@ const ToastAnimation = ({
   userName = '',
   courseName = '',
   visible = false,
-  onClose = () => {},
+  onClose = () => { },
   duration = 3000,            // Auto-dismiss after 3 seconds
   position = 'top-right',     // 'top-right' | 'top-left'
   className = ''
 }) => {
   const { i18n } = useTranslation();
   const [isVisible, setIsVisible] = useState(visible);
-  
+
   // Check if current language is RTL
   const isRTL = i18n.language === 'ar' || i18n.language === 'he' || i18n.language === 'fa';
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     setIsVisible(visible);
-    
+
     if (visible && duration > 0) {
       const timer = setTimeout(() => {
         handleClose();
       }, duration);
-      
+
       return () => clearTimeout(timer);
     }
   }, [visible, duration]);
@@ -54,7 +55,7 @@ const ToastAnimation = ({
 
   const getAnimationVariants = () => {
     const isRTL = position === 'top-left';
-    
+
     return {
       initial: {
         opacity: 0,
@@ -150,8 +151,8 @@ const ToastAnimation = ({
       return (
         <div className="flex items-center space-x-3">
           <div className="flex-shrink-0">
-            <StreakFlameIcon 
-              className="w-10 h-10" 
+            <StreakFlameIcon
+              className="w-10 h-10"
               animated={true}
               glowing={streak >= 7}
             />

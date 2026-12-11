@@ -5,6 +5,7 @@ const ToastManager = () => {
   const [toasts, setToasts] = useState([]);
 
   // Listen for custom toast events
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const handleToastEvent = (event) => {
       const { type, message, streak, duration, position } = event.detail;
@@ -13,26 +14,26 @@ const ToastManager = () => {
 
     const handleGamificationEvent = (event) => {
       const { eventType, message, userName, courseName } = event.detail;
-      
+
       // Only show toast for individual activities, not course completion
       if (eventType === 'courseCompleted') {
         console.log('🚫 TOAST: Skipping course completion - will be handled by modal');
         return;
       }
-      
+
       // Check for recent gamification toast to prevent duplicates
       const recentGamificationKey = `recent_gamification_${eventType}`;
       const lastShown = sessionStorage.getItem(recentGamificationKey);
       const now = Date.now();
-      
+
       // If shown within last 5 seconds, skip
       if (lastShown && (now - parseInt(lastShown)) < 5000) {
         console.log('🚫 TOAST: Skipping duplicate gamification toast', eventType);
         return;
       }
-      
+
       sessionStorage.setItem(recentGamificationKey, now.toString());
-      
+
       showToast({
         type: 'gamification',
         subtype: eventType,
@@ -42,7 +43,7 @@ const ToastManager = () => {
         duration: 4000,
         position: getToastPosition()
       });
-      
+
       // Clear the key after 10 seconds
       setTimeout(() => {
         sessionStorage.removeItem(recentGamificationKey);
@@ -54,22 +55,22 @@ const ToastManager = () => {
       const recentWelcomeKey = 'recent_welcome_toast';
       const lastShown = sessionStorage.getItem(recentWelcomeKey);
       const now = Date.now();
-      
+
       // If shown within last 10 seconds, skip
       if (lastShown && (now - parseInt(lastShown)) < 10000) {
         console.log('🚫 TOAST: Skipping duplicate welcome toast');
         return;
       }
-      
+
       sessionStorage.setItem(recentWelcomeKey, now.toString());
-      
+
       showToast({
         type: 'welcome',
         message: event.detail?.message || "Let's continue learning! 🎓",
         duration: 3000,
         position: getToastPosition()
       });
-      
+
       // Clear the key after 15 seconds
       setTimeout(() => {
         sessionStorage.removeItem(recentWelcomeKey);
@@ -78,22 +79,22 @@ const ToastManager = () => {
 
     const handleStreakEvent = (event) => {
       const { streakDays, streakMessage, isStreakUpdate } = event.detail;
-      
+
       // Check for recent streak toast to prevent duplicates
       const recentStreakKey = `recent_streak_toast_${streakDays}`;
       const lastShown = sessionStorage.getItem(recentStreakKey);
       const now = Date.now();
-      
+
       // If shown within last 30 seconds, skip
       if (lastShown && (now - parseInt(lastShown)) < 30000) {
         console.log('🚫 TOAST: Skipping duplicate streak toast');
         return;
       }
-      
+
       // Only show toast if it's a streak update or first login
       if (isStreakUpdate || streakDays === 1) {
         sessionStorage.setItem(recentStreakKey, now.toString());
-        
+
         showToast({
           type: 'streak',
           message: streakMessage,
@@ -101,7 +102,7 @@ const ToastManager = () => {
           duration: 4000,
           position: getToastPosition()
         });
-        
+
         // Clear the key after 60 seconds
         setTimeout(() => {
           sessionStorage.removeItem(recentStreakKey);
@@ -125,11 +126,11 @@ const ToastManager = () => {
 
   const getToastPosition = () => {
     // Check if RTL language
-    const isRTL = document.documentElement.dir === 'rtl' || 
-                  document.documentElement.lang === 'ar' || 
-                  document.documentElement.lang === 'he' ||
-                  document.body.classList.contains('rtl');
-    
+    const isRTL = document.documentElement.dir === 'rtl' ||
+      document.documentElement.lang === 'ar' ||
+      document.documentElement.lang === 'he' ||
+      document.body.classList.contains('rtl');
+
     return isRTL ? 'top-left' : 'top-right';
   };
 

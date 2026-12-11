@@ -4,8 +4,8 @@ import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { Mail, ArrowLeft } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import axios from 'axios';
 import toast from 'react-hot-toast';
+import { useAuth } from '../../contexts/AuthContext';
 
 import PageTransition from '../../components/common/PageTransition';
 
@@ -20,15 +20,15 @@ const ForgotPassword = () => {
     formState: { errors }
   } = useForm();
 
+  const { forgotPassword } = useAuth();
+
   const onSubmit = async (data) => {
     setLoading(true);
     try {
-      const response = await axios.post('/api/auth/forgot-password', { email: data.email });
-      toast.success(response.data.message || 'OTP sent to your email');
-      // Navigate to verify OTP page with email
-      navigate('/verify-otp', { state: { email: data.email } });
-    } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to send OTP');
+      const result = await forgotPassword(data.email);
+      if (result.success) {
+        navigate('/login');
+      }
     } finally {
       setLoading(false);
     }
@@ -53,7 +53,7 @@ const ForgotPassword = () => {
               {t('forgotPassword')}
             </h2>
             <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-              Enter your email to receive a password reset OTP
+              Enter your email to receive a password reset link
             </p>
           </div>
 
@@ -95,10 +95,10 @@ const ForgotPassword = () => {
                 {loading ? (
                   <div className="flex items-center">
                     <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                    Sending OTP...
+                    Sending Link...
                   </div>
                 ) : (
-                  'Send OTP'
+                  'Send Reset Link'
                 )}
               </button>
             </div>

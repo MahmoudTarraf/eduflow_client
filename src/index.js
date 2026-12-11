@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import axios from 'axios';
+import { auth } from './firebase';
 import './index.css';
 import './styles/animations.css';
 import App from './App';
@@ -22,6 +23,21 @@ if (rawApiUrl !== undefined && rawApiUrl !== null) {
   const normalized = trimmed.endsWith('/api') ? trimmed.slice(0, -4) : trimmed;
   axios.defaults.baseURL = normalized;
 }
+
+axios.interceptors.request.use(async (config) => {
+  try {
+    const user = auth.currentUser;
+    if (user) {
+      const token = await user.getIdToken();
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch (error) {
+    console.error('Error fetching Firebase ID token:', error);
+  }
+  return config;
+}, (error) => {
+  return Promise.reject(error);
+});
 
 // Initialize AOS
 AOS.init({

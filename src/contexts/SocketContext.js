@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import io from 'socket.io-client';
 import { useAuth } from './AuthContext';
 
+import { auth } from '../firebase';
+
 const SocketContext = createContext();
 
 export const useSocket = () => {
@@ -20,110 +22,95 @@ export const SocketProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
 
   useEffect(() => {
-    if (!user) {
-      // Disconnect if user logs out
-      if (socket) {
-        socket.disconnect();
-        setSocket(null);
-        setConnected(false);
+    let newSocket = null;
+
+    const initSocket = async () => {
+      if (!user) {
+        if (socket) {
+          socket.disconnect();
+          setSocket(null);
+          setConnected(false);
+        }
+        return;
       }
-      return;
-    }
 
-    const token = localStorage.getItem('token');
-    if (!token) return;
+      const fbUser = auth.currentUser;
+      if (!fbUser) return;
+      
+      const token = await fbUser.getIdToken();
 
-    // Initialize socket connection
-    const rawSocketUrl = process.env.REACT_APP_SOCKET_URL || process.env.REACT_APP_API_URL || 'https://eduflow-server-87rv.onrender.com';
-    const trimmedSocketUrl = rawSocketUrl ? String(rawSocketUrl).trim().replace(/\/+$/, '') : '';
-    const normalizedSocketUrl = trimmedSocketUrl.endsWith('/api') ? trimmedSocketUrl.slice(0, -4) : trimmedSocketUrl;
-    const socketUrl = normalizedSocketUrl || 'http://localhost:5000';
+      const rawSocketUrl = process.env.REACT_APP_SOCKET_URL || process.env.REACT_APP_API_URL || 'https://eduflow-server-87rv.onrender.com';
+      const trimmedSocketUrl = rawSocketUrl ? String(rawSocketUrl).trim().replace(/\/+$/, '') : '';
+      const normalizedSocketUrl = trimmedSocketUrl.endsWith('/api') ? trimmedSocketUrl.slice(0, -4) : trimmedSocketUrl;
+      const socketUrl = normalizedSocketUrl || 'http://localhost:5000';
 
-    const newSocket = io(socketUrl, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000
-    });
+      newSocket = io(socketUrl, {
+        auth: { token },
+        transports: ['websocket', 'polling'],
+        reconnection: true,
+        reconnectionAttempts: 5,
+        reconnectionDelay: 1000
+      });
 
-    // Connection events
-    newSocket.on('connect', () => {
-      console.log('✅ Socket.IO connected');
-      setConnected(true);
-    });
+      newSocket.on('connect', () => {
+        setConnected(true);
+      });
 
-    newSocket.on('disconnect', (reason) => {
-      console.log('❌ Socket.IO disconnected:', reason);
-      setConnected(false);
-    });
+      newSocket.on('disconnect', (reason) => {
+        setConnected(false);
+      });
 
-    newSocket.on('connect_error', (error) => {
-      console.error('Socket connection error:', error);
-      setConnected(false);
-    });
+      newSocket.on('connect_error', (error) => {
+        console.error('Socket connection error:', error);
+        setConnected(false);
+      });
 
-    // Message events
-    newSocket.on('receive_message', (message) => {
-      console.log('📨 New message received:', message);
-      setMessages((prev) => [...prev, message]);
+      newSocket.on('receive_message', (message) => {
+        setMessages((prev) => [...prev, message]);
+        setNotifications((prev) => [...prev, {
+          id: Date.now(),
+          type: 'message',
+          message: `New message from ${message.sender?.name}`,
+          data: message,
+          timestamp: new Date()
+        }]);
+      });
 
-      // Add notification
-      setNotifications((prev) => [...prev, {
-        id: Date.now(),
-        type: 'message',
-        message: `New message from ${message.sender?.name}`,
-        data: message,
-        timestamp: new Date()
-      }]);
-    });
+      newSocket.on('message_sent', (data) => {});
+      newSocket.on('message_error', (error) => {
+        console.error('Message error:', error);
+      });
 
-    newSocket.on('message_sent', (data) => {
-      console.log('✅ Message sent successfully:', data);
-    });
+      newSocket.on('user_typing', (data) => {});
+      newSocket.on('user_stop_typing', (data) => {});
 
-    newSocket.on('message_error', (error) => {
-      console.error('❌ Message error:', error);
-    });
+      newSocket.on('payment_verified', (data) => {
+        setNotifications((prev) => [...prev, {
+          id: Date.now(),
+          type: 'payment',
+          message: 'Your payment has been verified!',
+          data,
+          timestamp: new Date()
+        }]);
+      });
 
-    // Typing indicators
-    newSocket.on('user_typing', (data) => {
-      console.log('User typing:', data.userId);
-    });
+      newSocket.on('certificate_issued', (data) => {
+        setNotifications((prev) => [...prev, {
+          id: Date.now(),
+          type: 'certificate',
+          message: 'Your certificate is ready!',
+          data,
+          timestamp: new Date()
+        }]);
+      });
 
-    newSocket.on('user_stop_typing', (data) => {
-      console.log('User stopped typing:', data.userId);
-    });
+      setSocket(newSocket);
+    };
 
-    // Payment notifications
-    newSocket.on('payment_verified', (data) => {
-      console.log('💰 Payment verified:', data);
-      setNotifications((prev) => [...prev, {
-        id: Date.now(),
-        type: 'payment',
-        message: 'Your payment has been verified!',
-        data,
-        timestamp: new Date()
-      }]);
-    });
+    initSocket();
 
-    // Certificate notifications
-    newSocket.on('certificate_issued', (data) => {
-      console.log('🎓 Certificate issued:', data);
-      setNotifications((prev) => [...prev, {
-        id: Date.now(),
-        type: 'certificate',
-        message: 'Your certificate is ready!',
-        data,
-        timestamp: new Date()
-      }]);
-    });
-
-    setSocket(newSocket);
-
-    // Cleanup on unmount
     return () => {
-      newSocket.disconnect();
+      if (newSocket) newSocket.disconnect();
     };
   }, [user]);
 

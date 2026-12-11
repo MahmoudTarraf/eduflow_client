@@ -3,9 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Award, BookOpen, GraduationCap, Sparkles, Trophy } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
-const CelebrationModal = ({ 
-  isOpen, 
-  onClose, 
+const CelebrationModal = ({
+  isOpen,
+  onClose,
   userRole = 'student',
   eventType,
   message,
@@ -15,18 +15,19 @@ const CelebrationModal = ({
 }) => {
   const [isVisible, setIsVisible] = useState(false);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (isOpen) {
       setIsVisible(true);
-      
+
       // Trigger confetti
       triggerConfetti(eventType);
-      
+
       // Auto-close after delay
       const timer = setTimeout(() => {
         handleClose();
       }, autoCloseDelay);
-      
+
       return () => clearTimeout(timer);
     }
   }, [isOpen, autoCloseDelay]);
@@ -85,8 +86,8 @@ const CelebrationModal = ({
       signup: {
         icon: Sparkles,
         title: `Welcome${userName ? `, ${userName}` : ''}!`,
-        subtitle: userRole === 'student' 
-          ? "Let's start your learning journey 🎓" 
+        subtitle: userRole === 'student'
+          ? "Let's start your learning journey 🎓"
           : "Your teaching journey begins 👨‍🏫",
         gradient: 'from-blue-500 to-purple-600',
         iconColor: 'text-blue-500'
@@ -94,8 +95,8 @@ const CelebrationModal = ({
       courseCompleted: {
         icon: Trophy,
         title: 'Course Completed! 🏆',
-        subtitle: courseName 
-          ? `You've successfully completed ${courseName}` 
+        subtitle: courseName
+          ? `You've successfully completed ${courseName}`
           : 'Amazing achievement!',
         gradient: 'from-green-500 to-emerald-600',
         iconColor: 'text-green-500'
@@ -103,8 +104,8 @@ const CelebrationModal = ({
       certificateReceived: {
         icon: GraduationCap,
         title: 'Certificate Earned! 🎓',
-        subtitle: courseName 
-          ? `Your certificate for ${courseName} is ready` 
+        subtitle: courseName
+          ? `Your certificate for ${courseName} is ready`
           : 'Amazing job!',
         gradient: 'from-yellow-500 to-orange-600',
         iconColor: 'text-yellow-500'
@@ -112,8 +113,8 @@ const CelebrationModal = ({
       courseCreated: {
         icon: BookOpen,
         title: 'Course Created! 🚀',
-        subtitle: courseName 
-          ? `${courseName} is now live!` 
+        subtitle: courseName
+          ? `${courseName} is now live!`
           : "Let's inspire students!",
         gradient: 'from-indigo-500 to-purple-600',
         iconColor: 'text-indigo-500'
@@ -177,10 +178,10 @@ const CelebrationModal = ({
             initial={{ scale: 0.5, opacity: 0, y: 50 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.5, opacity: 0, y: 50 }}
-            transition={{ 
-              type: 'spring', 
-              damping: 25, 
-              stiffness: 300 
+            transition={{
+              type: 'spring',
+              damping: 25,
+              stiffness: 300
             }}
             onClick={(e) => e.stopPropagation()}
             className="relative max-w-md w-full"
@@ -200,7 +201,7 @@ const CelebrationModal = ({
                 <motion.div
                   initial={{ scale: 0, rotate: -180 }}
                   animate={{ scale: 1, rotate: 0 }}
-                  transition={{ 
+                  transition={{
                     delay: 0.2,
                     type: 'spring',
                     damping: 20,
@@ -239,7 +240,7 @@ const CelebrationModal = ({
                       key={i}
                       initial={{ opacity: 0, scale: 0 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      transition={{ 
+                      transition={{
                         delay: 0.5 + (i * 0.1),
                         type: 'spring',
                         damping: 15
@@ -268,12 +269,12 @@ const CelebrationModal = ({
               {[...Array(8)].map((_, i) => (
                 <motion.div
                   key={i}
-                  initial={{ 
-                    y: '100%', 
+                  initial={{
+                    y: '100%',
                     x: `${Math.random() * 100}%`,
                     opacity: 0
                   }}
-                  animate={{ 
+                  animate={{
                     y: '-100%',
                     opacity: [0, 1, 0]
                   }}

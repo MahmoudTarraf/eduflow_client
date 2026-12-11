@@ -14,6 +14,7 @@ const Comments = ({ contentId }) => {
   const [editText, setEditText] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (contentId) {
       fetchComments();
@@ -45,13 +46,13 @@ const Comments = ({ contentId }) => {
       const token = localStorage.getItem('token');
       await axios.post(
         `/api/comments/content/${contentId}`,
-        { 
+        {
           text: newComment,
           parentCommentId: replyingTo?._id || null
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      
+
       setNewComment('');
       setReplyingTo(null);
       await fetchComments();
@@ -74,7 +75,7 @@ const Comments = ({ contentId }) => {
         { text: editText },
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      
+
       setEditingComment(null);
       setEditText('');
       await fetchComments();
@@ -93,7 +94,7 @@ const Comments = ({ contentId }) => {
       await axios.delete(`/api/comments/${commentId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      
+
       await fetchComments();
       toast.success('Comment deleted');
     } catch (error) {
@@ -114,10 +115,10 @@ const Comments = ({ contentId }) => {
     if (diffMins < 60) return `${diffMins}m ago`;
     if (diffHours < 24) return `${diffHours}h ago`;
     if (diffDays < 7) return `${diffDays}d ago`;
-    
-    return d.toLocaleDateString('en-US', { 
-      month: 'short', 
-      day: 'numeric', 
+
+    return d.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
       year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
       hour: '2-digit',
       minute: '2-digit'
@@ -127,7 +128,7 @@ const Comments = ({ contentId }) => {
   const CommentItem = ({ comment, isReply = false }) => {
     const isOwner = user?._id === comment.user?._id || user?.id === comment.user?._id;
     const isAdmin = user?.role === 'admin';
-    
+
     return (
       <div className={`${isReply ? 'ml-12 mt-3' : 'mt-4'}`}>
         <div className="flex space-x-3">
@@ -159,7 +160,7 @@ const Comments = ({ contentId }) => {
                   {formatDate(comment.createdAt)}
                 </span>
               </div>
-              
+
               {editingComment === comment._id ? (
                 <div className="mt-2">
                   <textarea
@@ -205,7 +206,7 @@ const Comments = ({ contentId }) => {
                   <Reply className="w-3 h-3" />
                   <span>Reply</span>
                 </button>
-                
+
                 {isOwner && (
                   <>
                     <button
@@ -220,7 +221,7 @@ const Comments = ({ contentId }) => {
                     </button>
                   </>
                 )}
-                
+
                 {(isOwner || isAdmin) && (
                   <button
                     onClick={() => handleDeleteComment(comment._id)}
