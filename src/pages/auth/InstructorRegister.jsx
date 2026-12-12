@@ -9,6 +9,12 @@ import {
 } from 'lucide-react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  signInWithEmailAndPassword
+} from 'firebase/auth';
+import { auth } from '../../firebase';
 import PageTransition from '../../components/common/PageTransition';
 
 const InstructorRegister = () => {
@@ -17,6 +23,8 @@ const InstructorRegister = () => {
   const isRTL = i18n.language === 'ar' || i18n.language === 'he' || i18n.language === 'fa';
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
   const [agreementData, setAgreementData] = useState({
     text: '',
     instructorPercentage: 80,
@@ -35,8 +43,7 @@ const InstructorRegister = () => {
     expertise: [],
     customExpertise: '',
     profilePhoto: null,
-    // Step 2
-    otp: '',
+    // Step 2 (Firebase email verification link)
     emailVerified: false,
     // Step 3
     agreedToTerms: false,
@@ -57,16 +64,18 @@ const InstructorRegister = () => {
     if (savedProgress) {
       try {
         const parsed = JSON.parse(savedProgress);
+        const restoredFormData = parsed.formData || formData;
+        delete restoredFormData.otp;
         // Never restore step 5 from localStorage — require server validation
         const savedStep = parsed.currentStep || 1;
         if (savedStep < 5) {
-          setFormData(parsed.formData || formData);
+          setFormData(restoredFormData);
           setCurrentStep(savedStep);
         } else {
           // Step 5 saved — restore form data (for email) but stay at step 1
           // to force re-check via handleStep1Submit
           if (parsed.formData) {
-            setFormData(parsed.formData);
+            setFormData(restoredFormData);
           }
           setCurrentStep(1);
         }
@@ -189,6 +198,21 @@ const InstructorRegister = () => {
     return true;
   };
 
+  // The backend resolves the instructor application from the Firebase token,
+  // so onboarding steps need a Firebase session for the entered email.
+  const ensureFirebaseUser = async () => {
+    const wantedEmail = (formData.email || '').trim().toLowerCase();
+    const currentUser = auth.currentUser;
+    if (currentUser && (!wantedEmail || currentUser.email?.toLowerCase() === wantedEmail)) {
+      return currentUser;
+    }
+    if (wantedEmail && formData.password) {
+      const credential = await signInWithEmailAndPassword(auth, wantedEmail, formData.password);
+      return credential.user;
+    }
+    return null;
+  };
+
   const handleRestartRegistration = async () => {
     if (!formData.email) {
       toast.error(t('instructorRegToastEnterEmailFirst'));
@@ -203,9 +227,13 @@ const InstructorRegister = () => {
 
     try {
       setLoading(true);
-      await axios.delete('/api/auth/instructor-application', {
-        data: { email: formData.email }
-      });
+      const firebaseUser = await ensureFirebaseUser();
+      if (!firebaseUser) {
+        toast.error(t('instructorRegToastFirebaseSessionExpired'));
+        return;
+      }
+      await firebaseUser.getIdToken(true);
+      await axios.delete('/api/auth/instructor-application');
 
       // Clear local storage
       localStorage.removeItem('instructorRegistrationProgress');
@@ -221,7 +249,6 @@ const InstructorRegister = () => {
         expertise: [],
         customExpertise: '',
         profilePhoto: null,
-        otp: '',
         emailVerified: false,
         agreedToTerms: false,
         signature: '',
@@ -244,7 +271,45 @@ const InstructorRegister = () => {
 
     try {
       setLoading(true);
-      // Register instructor and send verification email
+      const enteredEmail = formData.email.trim().toLowerCase();
+
+      // Create the Firebase account first so its UID can be linked to the
+      // instructor application. Returning applicants sign in instead.
+      let firebaseUser;
+      try {
+        const credential = await createUserWithEmailAndPassword(auth, enteredEmail, formData.password);
+        firebaseUser = credential.user;
+      } catch (firebaseError) {
+        if (firebaseError.code !== 'auth/email-already-in-use') {
+          throw firebaseError;
+        }
+        try {
+          const credential = await signInWithEmailAndPassword(auth, enteredEmail, formData.password);
+          firebaseUser = credential.user;
+        } catch (signInError) {
+          toast.error(t('instructorRegToastWrongCredentials'));
+          return;
+        }
+      }
+
+      try {
+        await firebaseUser.reload();
+      } catch (reloadError) {
+        console.error('Error reloading Firebase user:', reloadError);
+      }
+
+      if (!firebaseUser.emailVerified) {
+        try {
+          await sendEmailVerification(firebaseUser);
+        } catch (verificationError) {
+          // The applicant can resend from Step 2; still create/resume the
+          // backend application so progress is not lost.
+          console.error('Error sending verification email:', verificationError);
+        }
+      }
+
+      await firebaseUser.getIdToken(true).catch(() => {});
+
       // If "Other" is selected, replace it with the custom expertise value
       const expertiseToSend = formData.expertise.map(e =>
         e === 'Other' ? formData.customExpertise.trim() : e
@@ -252,8 +317,6 @@ const InstructorRegister = () => {
 
       const response = await axios.post('/api/auth/register-instructor', {
         name: formData.name,
-        email: formData.email,
-        password: formData.password,
         phone: formData.phone,
         country: formData.country,
         expertise: expertiseToSend,
@@ -261,15 +324,24 @@ const InstructorRegister = () => {
       });
 
       if (response.data.success) {
+        const serverEmailVerified = response.data.emailVerified ?? firebaseUser.emailVerified;
+        const serverProgress = response.data.registrationProgress;
+        setFormData(prev => ({
+          ...prev,
+          name: response.data.name || prev.name,
+          emailVerified: serverEmailVerified,
+          registrationProgress: serverProgress ?? prev.registrationProgress
+        }));
+
+        if (response.data.alreadyApproved || response.data.status === 'approved') {
+          toast.success(t('instructorRegToastApproved'));
+          navigate('/login');
+          return;
+        }
+
         if (response.data.isExisting) {
           // Handle existing application
           const { registrationProgress, emailVerified, status } = response.data;
-
-          if (status === 'approved') {
-            toast.success(t('instructorRegToastApproved'));
-            navigate('/login');
-            return;
-          }
 
           // If all steps completed (registrationProgress >= 5), show step 5
           if (status === 'pending_review' && registrationProgress >= 5) {
@@ -278,21 +350,17 @@ const InstructorRegister = () => {
             return;
           }
 
-          // Resume from where they left off
-          // Restore name from server for returning users
-          if (response.data.name) {
-            handleInputChange('name', response.data.name);
-          }
           toast.info(t('instructorRegToastResumeExisting'));
-          if (registrationProgress === 1 || !emailVerified) {
+          if (!emailVerified) {
             setCurrentStep(2);
-          } else if (registrationProgress === 2) {
+          } else if (registrationProgress === 2 || registrationProgress === 1) {
             setCurrentStep(3);
           } else if (registrationProgress === 3) {
             setCurrentStep(4);
           } else if (registrationProgress >= 4) {
-            // All steps completed — show step 5 (pending review)
             setCurrentStep(5);
+          } else {
+            setCurrentStep(2);
           }
         } else {
           toast.success(t('instructorRegToastVerificationSent'));
@@ -300,11 +368,13 @@ const InstructorRegister = () => {
         }
       }
     } catch (error) {
-      const errorMsg = error.response?.data?.message || t('instructorRegToastRegistrationFailed');
+      const errorMsg = error.code
+        ? t('instructorRegToastRegistrationFailed')
+        : (error.response?.data?.message || t('instructorRegToastRegistrationFailed'));
       toast.error(errorMsg);
 
       // Offer restart option if there's a conflict
-      if (error.response?.status === 400 && errorMsg.includes('exists')) {
+      if (error.response?.status === 400 && error.response?.data?.message?.includes('exists')) {
         const shouldRestart = window.confirm(
           t('instructorRegConfirmResumeExisting')
         );
@@ -317,28 +387,79 @@ const InstructorRegister = () => {
     }
   };
 
-  const handleStep2Submit = async () => {
-    if (!formData.otp) {
-      toast.error(t('instructorRegToastEnterOTP'));
-      return;
-    }
+  const handleResendVerification = async () => {
+    if (resendingVerification || checkingStatus) return;
 
     try {
-      setLoading(true);
-      const response = await axios.post('/api/auth/verify-instructor-email', {
-        email: formData.email,
-        otp: formData.otp
-      });
-
-      if (response.data.success) {
-        toast.success(t('instructorRegToastEmailVerified'));
-        handleInputChange('emailVerified', true);
-        setCurrentStep(3);
+      setResendingVerification(true);
+      const firebaseUser = await ensureFirebaseUser();
+      if (!firebaseUser) {
+        toast.error(t('instructorRegToastFirebaseSessionExpired'));
+        setCurrentStep(1);
+        return;
       }
+
+      await firebaseUser.reload();
+      if (firebaseUser.emailVerified) {
+        setFormData(prev => ({ ...prev, emailVerified: true }));
+        toast.success(t('instructorRegToastEmailVerified'));
+        return;
+      }
+
+      await sendEmailVerification(firebaseUser);
+      toast.success(t('instructorRegToastVerificationSent'));
     } catch (error) {
       toast.error(error.response?.data?.message || t('instructorRegToastVerificationFailed'));
     } finally {
+      setResendingVerification(false);
+    }
+  };
+
+  const handleStep2Submit = async () => {
+    if (checkingStatus) return;
+
+    try {
+      setLoading(true);
+      setCheckingStatus(true);
+      const firebaseUser = await ensureFirebaseUser();
+      if (!firebaseUser) {
+        toast.error(t('instructorRegToastFirebaseSessionExpired'));
+        setCurrentStep(1);
+        return;
+      }
+
+      await firebaseUser.reload();
+      if (!firebaseUser.emailVerified) {
+        setFormData(prev => ({ ...prev, emailVerified: false }));
+        toast.error(t('instructorRegToastNotVerifiedYet'));
+        return;
+      }
+
+      // Force a fresh ID token so its email_verified claim is up to date
+      // before the backend re-validates it.
+      await firebaseUser.getIdToken(true);
+
+      const response = await axios.post('/api/auth/verify-instructor-email', {});
+
+      if (response.data.success) {
+        toast.success(t('instructorRegToastEmailVerified'));
+        setFormData(prev => ({
+          ...prev,
+          emailVerified: true,
+          registrationProgress: response.data.registrationProgress ?? Math.max(prev.registrationProgress || 1, 2)
+        }));
+        setCurrentStep(3);
+      }
+    } catch (error) {
+      if (error.response?.status === 403) {
+        setFormData(prev => ({ ...prev, emailVerified: false }));
+        toast.error(t('instructorRegToastNotVerifiedYet'));
+      } else {
+        toast.error(error.response?.data?.message || t('instructorRegToastVerificationFailed'));
+      }
+    } finally {
       setLoading(false);
+      setCheckingStatus(false);
     }
   };
 
@@ -387,10 +508,12 @@ const InstructorRegister = () => {
 
       toast.loading(t('instructorRegGeneratingAgreement') || 'Generating...', { id: 'pdf-generation' });
 
-      // Generate PDF agreement
+      if (auth.currentUser) {
+        await auth.currentUser.getIdToken(true).catch(() => {});
+      }
+
+      // Generate PDF agreement (applicant identity comes from the Firebase token)
       const response = await axios.post('/api/instructor/generate-agreement', {
-        email: formData.email,
-        name: formData.name,
         signature: formData.signature,
         uploadSessionId
       });
@@ -417,9 +540,11 @@ const InstructorRegister = () => {
 
     try {
       setLoading(true);
-      // Save video URL
+      if (auth.currentUser) {
+        await auth.currentUser.getIdToken(true).catch(() => {});
+      }
+      // Save video URL (applicant identity comes from the Firebase token)
       await axios.post('/api/instructor/save-intro-video', {
-        email: formData.email,
         videoUrl: formData.introVideoUrl
       });
 
@@ -493,7 +618,14 @@ const InstructorRegister = () => {
           <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-8">
             <AnimatePresence mode="wait">
               {currentStep === 1 && <Step1 formData={formData} handleInputChange={handleInputChange} handleExpertiseToggle={handleExpertiseToggle} expertiseAreas={expertiseAreas} />}
-              {currentStep === 2 && <Step2 formData={formData} handleInputChange={handleInputChange} />}
+              {currentStep === 2 && (
+                <Step2
+                  formData={formData}
+                  onResendVerification={handleResendVerification}
+                  resending={resendingVerification}
+                  checkingStatus={checkingStatus}
+                />
+              )}
               {currentStep === 3 && <Step3 formData={formData} handleInputChange={handleInputChange} agreementData={agreementData} />}
               {currentStep === 4 && <Step4 formData={formData} handleInputChange={handleInputChange} />}
               {currentStep === 5 && <Step5 />}
@@ -687,7 +819,7 @@ const Step1 = ({ formData, handleInputChange, handleExpertiseToggle, expertiseAr
   );
 };
 
-const Step2 = ({ formData, handleInputChange }) => {
+const Step2 = ({ formData, onResendVerification, resending, checkingStatus }) => {
   const { t } = useTranslation();
 
   return (
@@ -707,23 +839,27 @@ const Step2 = ({ formData, handleInputChange }) => {
         </p>
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-          {t('instructorRegVerificationCodeLabel')}
-        </label>
-        <input
-          type="text"
-          value={formData.otp}
-          onChange={(e) => handleInputChange('otp', e.target.value)}
-          className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white text-center text-2xl tracking-widest"
-          placeholder={t('instructorRegVerificationCodePlaceholder')}
-          maxLength={6}
-        />
+      <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-lg p-6 text-center">
+        {formData.emailVerified ? (
+          <div className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400">
+            <CheckCircle className="w-5 h-5" />
+            <span>{t('instructorRegToastEmailVerified')}</span>
+          </div>
+        ) : (
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            {t('instructorRegStep2Hint')}
+          </p>
+        )}
       </div>
 
       <div className="text-center">
-        <button className="text-indigo-600 hover:text-indigo-700 text-sm">
-          {t('instructorRegResendCode')}
+        <button
+          type="button"
+          onClick={onResendVerification}
+          disabled={resending || checkingStatus || formData.emailVerified}
+          className="text-indigo-600 hover:text-indigo-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {resending ? t('processing') : t('instructorRegResendVerification')}
         </button>
       </div>
     </motion.div>
@@ -866,7 +1002,6 @@ const Step4 = ({ formData, handleInputChange }) => {
 
                 const uploadData = new FormData();
                 uploadData.append('video', file);
-                uploadData.append('email', formData.email);
 
                 const uploadSessionId = Date.now().toString();
                 uploadData.append('uploadSessionId', uploadSessionId);
@@ -880,6 +1015,10 @@ const Step4 = ({ formData, handleInputChange }) => {
                     }
                   } catch (e) { }
                 }, 2000);
+
+                if (auth.currentUser) {
+                  await auth.currentUser.getIdToken(true).catch(() => {});
+                }
 
                 // Upload to local server
                 const response = await axios.post('/api/instructor/upload-intro-video', uploadData, {
