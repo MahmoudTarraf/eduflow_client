@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "/eduflow_client/static/css/main.ed16de59.css",
-    "main.js": "/eduflow_client/static/js/main.b2dbceb7.js",
+    "main.js": "/eduflow_client/static/js/main.b9720f98.js",
     "static/js/821.8af61f7a.chunk.js": "/eduflow_client/static/js/821.8af61f7a.chunk.js",
     "reactPlayerHls.js": "/eduflow_client/static/js/reactPlayerHls.92f2cfcf.chunk.js",
     "reactPlayerDash.js": "/eduflow_client/static/js/reactPlayerDash.7673a811.chunk.js",
@@ -18,7 +18,7 @@
     "static/js/788.f9c7190f.chunk.js": "/eduflow_client/static/js/788.f9c7190f.chunk.js",
     "index.html": "/eduflow_client/index.html",
     "main.ed16de59.css.map": "/eduflow_client/static/css/main.ed16de59.css.map",
-    "main.b2dbceb7.js.map": "/eduflow_client/static/js/main.b2dbceb7.js.map",
+    "main.b9720f98.js.map": "/eduflow_client/static/js/main.b9720f98.js.map",
     "821.8af61f7a.chunk.js.map": "/eduflow_client/static/js/821.8af61f7a.chunk.js.map",
     "reactPlayerHls.92f2cfcf.chunk.js.map": "/eduflow_client/static/js/reactPlayerHls.92f2cfcf.chunk.js.map",
     "reactPlayerDash.7673a811.chunk.js.map": "/eduflow_client/static/js/reactPlayerDash.7673a811.chunk.js.map",
@@ -36,6 +36,6 @@
   },
   "entrypoints": [
     "static/css/main.ed16de59.css",
-    "static/js/main.b2dbceb7.js"
+    "static/js/main.b9720f98.js"
   ]
 }
